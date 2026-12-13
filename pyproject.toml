@@ -1,0 +1,40 @@
+[project]
+name = "california-housing-oip"
+version = "1.0.0"
+description = "California Housing price model served over the Open Inference Protocol (REST, V2)"
+requires-python = ">=3.12,<3.13"
+# Only packages from the homework allowlist. numpy is imported by the app but comes in with onnx.
+dependencies = [
+    "fastapi>=0.168,<0.169",
+    "onnx>=1.23,<1.24",
+    "uvicorn>=0.56,<0.57",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18",
+    "hypothesis>=6.173",
+    "pytest>=9.2",
+    "ruff>=0.17",
+    "schemathesis>=4.35",
+]
+# Needed only to regenerate model/california_housing.onnx, never installed into the image.
+model = [
+    "joblib>=1.6",
+    "safetensors>=0.8",
+    "scikit-learn==1.9.1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

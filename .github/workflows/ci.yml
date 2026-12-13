@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  LOCAL_IMAGE: california-housing:ci
+  MAX_IMAGE_BYTES: 1000000000
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.LOCAL_IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check the compressed size
+        run: |
+          size=$(docker save "$LOCAL_IMAGE" | gzip | wc -c)
+          echo "Compressed image: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$size" -lt "$MAX_IMAGE_BYTES"
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.LOCAL_IMAGE }}
+          format: cyclonedx-json
+          output-file: sbom.json
+          artifact-name: sbom.json
+
+      - name: Check dependencies against the allowlist
+        run: python3 scripts/check_sbom.py sbom.json
+
+      - name: Start the container with the grading limits
+        run: |
+          docker run -d --name server --cpus 4 --memory 16g -p 8080:8080 "$LOCAL_IMAGE"
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/v2/health/ready
+
+      - name: Contract, quality and fuzz tests against the container
+        run: uv run pytest
+        env:
+          BASE_URL: http://localhost:8080
+
+      # positive_data_acceptance is off: JSON Schema cannot say that len(data) must match shape, so
+      # Schemathesis would report the correct 400 for such a mismatch as a failure.
+      - name: Fuzz the OpenAPI schema
+        run: >
+          uv run schemathesis run http://localhost:8080/openapi.json
+          --max-examples 300 --exclude-checks positive_data_acceptance
+
+      - name: Server log
+        if: always()
+        run: docker logs server
+
+      # From here on only for main and tags. The image that gets pushed is the one tested above.
+      - name: Image tags
+        if: github.event_name == 'push'
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+            type=semver,pattern={{version}}
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        if: github.event_name == 'push'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            docker tag "$LOCAL_IMAGE" "$tag"
+            docker push "$tag"
+            echo "Pushed \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Check that the image can be pulled without credentials
+        if: github.event_name == 'push'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          docker logout ghcr.io
+          tag=$(echo "$TAGS" | head -n 1)
+          if ! docker manifest inspect "$tag" > /dev/null; then
+            echo "::warning::$tag is not public. Open the package settings on GitHub and set its visibility to Public."
+          fi
