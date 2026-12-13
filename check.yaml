@@ -11,7 +11,7 @@ paths:
 
 bonus:
   update:
-    image: ghcr.io/aarta1/mlops_hw1:2.1.0
+    image: ghcr.io/aarta1/mlops_hw1:2.1.0@sha256:51671c6489c40082c26d31faa93cd9c5927e9ae6602f47740996fc10084eb295
     version_path: /v2  # field "version"; also properties.image_version in the model metadata
   hpa:
     min_replicas: 2

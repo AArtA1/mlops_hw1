@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: inference
-          image: ghcr.io/aarta1/mlops_hw1:2.0.0
+          image: ghcr.io/aarta1/mlops_hw1:2.0.0@sha256:cae967d179de038045a475241dc2abd83e0be8e94e83fa10b9e2d9bc9d957061
           ports:
             - name: http
               containerPort: 8080
