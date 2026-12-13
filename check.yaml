@@ -1,0 +1,27 @@
+# Parameters for the homework 2 check script. The assignment names the fields but not the exact format.
+transport: http
+port: 8080
+request: examples/infer.json  # body for POST /v2/models/<MODEL_NAME>/infer
+
+paths:
+  metadata: /v2/models/{MODEL_NAME}
+  infer: /v2/models/{MODEL_NAME}/infer
+  ready: /v2/health/ready
+  live: /v2/health/live
+
+bonus:
+  update:
+    image: ghcr.io/aarta1/mlops_hw1:2.1.0
+    version_path: /v2  # field "version"; also properties.image_version in the model metadata
+  hpa:
+    min_replicas: 2
+    max_replicas: 3
+    cpu_utilization: 60
+  database:
+    secret: inference-db  # keys: username, password
+    request: examples/infer_district.json
+    deployment: inference-postgres
+    database: features
+    table: district_features
+    change: UPDATE district_features SET med_inc = 9 WHERE district_id = 1
+    expect: prediction increases

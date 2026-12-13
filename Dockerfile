@@ -16,12 +16,15 @@ WORKDIR /srv
 COPY app ./app
 COPY model ./model
 
+# Last, so that images of different versions share every layer.
+ARG VERSION=dev
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=1 \
     OPENBLAS_NUM_THREADS=1 \
-    WEB_CONCURRENCY=4
+    WEB_CONCURRENCY=4 \
+    APP_VERSION=$VERSION
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

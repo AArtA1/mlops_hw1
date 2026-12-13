@@ -1,8 +1,10 @@
 name: CI
 
+# Homework 2. The `latest` image belongs to homework 1 and is never published from here:
+# only version tags are, and only under their own version.
 on:
   push:
-    branches: [main]
+    branches: [hw2]
     tags: ["v*"]
   pull_request:
 
@@ -30,7 +32,12 @@ jobs:
 
   image:
     needs: test
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -39,20 +46,29 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - uses: docker/setup-buildx-action@v4
 
+      - name: Version and image name
+        id: meta
+        run: |
+          version=dev
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Build
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ env.LOCAL_IMAGE }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
       - name: Check the compressed size
         run: |
           size=$(docker save "$LOCAL_IMAGE" | gzip | wc -c)
-          echo "Compressed image: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Compressed ${{ matrix.arch }} image: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$size" -lt "$MAX_IMAGE_BYTES"
 
       - name: Generate SBOM
@@ -61,7 +77,7 @@ jobs:
           image: ${{ env.LOCAL_IMAGE }}
           format: cyclonedx-json
           output-file: sbom.json
-          artifact-name: sbom.json
+          artifact-name: sbom-${{ matrix.arch }}.json
 
       - name: Check dependencies against the allowlist
         run: python3 scripts/check_sbom.py sbom.json
@@ -87,44 +103,39 @@ jobs:
         if: always()
         run: docker logs server
 
-      # From here on only for main and tags. The image that gets pushed is the one tested above.
-      - name: Image tags
-        if: github.event_name == 'push'
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
-            type=semver,pattern={{version}}
-
       - name: Log in to GHCR
-        if: github.event_name == 'push'
+        if: github.ref_type == 'tag'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push
-        if: github.event_name == 'push'
+      # The image that gets pushed is the one tested above.
+      - name: Push this architecture
+        if: github.ref_type == 'tag'
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          TARGET: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}-${{ matrix.arch }}
         run: |
-          for tag in $TAGS; do
-            docker tag "$LOCAL_IMAGE" "$tag"
-            docker push "$tag"
-            echo "Pushed \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
-          done
+          docker tag "$LOCAL_IMAGE" "$TARGET"
+          docker push "$TARGET"
 
-      - name: Check that the image can be pulled without credentials
-        if: github.event_name == 'push'
-        env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+  publish:
+    needs: image
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Join both architectures under the version tag
         run: |
-          docker logout ghcr.io
-          tag=$(echo "$TAGS" | head -n 1)
-          if ! docker manifest inspect "$tag" > /dev/null; then
-            echo "::warning::$tag is not public. Open the package settings on GitHub and set its visibility to Public."
-          fi
+          target=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME#v}
+          docker buildx imagetools create -t "$target" "$target-amd64" "$target-arm64"
+          docker buildx imagetools inspect "$target" | tee -a "$GITHUB_STEP_SUMMARY"

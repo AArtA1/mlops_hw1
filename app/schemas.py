@@ -60,6 +60,21 @@ class RequestInput(BaseModel):
     data: FlatData | NestedData = Field(description="Row-major values, flat or as a list of rows.")
 
 
+Int64 = Annotated[StrictInt, Field(ge=-(2**63), le=2**63 - 1)]
+FlatIds = Annotated[list[Int64], Field(min_length=1, max_length=MAX_BATCH)]
+NestedIds = Annotated[list[Annotated[list[Int64], Field(min_length=1, max_length=1)]], Field(min_length=1)]
+
+
+class DistrictInput(BaseModel):
+    """Features are looked up in the feature store by district id."""
+
+    name: Literal["district_id"]
+    shape: tuple[Annotated[StrictInt, Field(ge=1, le=MAX_BATCH)], Literal[1]]
+    datatype: Literal["INT64"]
+    parameters: Parameters | None = None
+    data: FlatIds | NestedIds
+
+
 class RequestOutput(BaseModel):
     name: Literal["med_house_val"]
     parameters: Parameters | None = None
@@ -72,6 +87,14 @@ class InferenceRequest(BaseModel):
     parameters: Parameters | None = None
     inputs: list[RequestInput] = Field(min_length=1, max_length=1)
     outputs: list[RequestOutput] | None = Field(default=None, max_length=1)
+
+
+class FeatureStoreRequest(InferenceRequest):
+    """The request body when a feature store is configured: raw features or district ids."""
+
+    inputs: list[Annotated[RequestInput | DistrictInput, Field(discriminator="name")]] = Field(
+        min_length=1, max_length=1
+    )
 
 
 class ResponseOutput(BaseModel):

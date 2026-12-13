@@ -1,0 +1,111 @@
+# Test feature store. The data is not kept: a new pod starts again from init.sql.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inference-postgres-init
+data:
+  init.sql: |
+    CREATE TABLE district_features (
+        district_id bigint PRIMARY KEY,
+        med_inc     double precision NOT NULL,
+        house_age   double precision NOT NULL,
+        ave_rooms   double precision NOT NULL,
+        ave_bedrms  double precision NOT NULL,
+        population  double precision NOT NULL,
+        ave_occup   double precision NOT NULL,
+        latitude    double precision NOT NULL,
+        longitude   double precision NOT NULL
+    );
+    INSERT INTO district_features VALUES
+        (1, 4.445,  52, 5.5346, 1.1509,  742, 2.3333, 37.77, -122.43),
+        (2, 8.3252, 41, 6.9841, 1.0238,  322, 2.5556, 37.88, -122.23),
+        (3, 1.6812, 25, 4.1922, 1.0223, 1392, 3.8774, 36.06, -119.01);
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-postgres
+spec:
+  selector:
+    app.kubernetes.io/name: inference-postgres
+  ports:
+    - port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inference-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inference-postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70  # postgres in the alpine image
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17.12-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: inference-config
+                  key: DB_NAME
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: password
+          # Over TCP: while init.sql runs, PostgreSQL listens on the socket only.
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1]
+            periodSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          configMap:
+            name: inference-postgres-init

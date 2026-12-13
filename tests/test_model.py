@@ -3,6 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.config import BUNDLED_MODEL
 from app.model import Model
 
 SPLIT = np.load(Path(__file__).parent / "data" / "test_split.npz")
@@ -11,7 +12,7 @@ CARD_TEST_RMSE = 0.51865
 
 @pytest.fixture(scope="module")
 def model():
-    return Model()
+    return Model(BUNDLED_MODEL)
 
 
 def test_quality_matches_model_card(model):

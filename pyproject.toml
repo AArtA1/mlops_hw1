@@ -1,10 +1,11 @@
 [project]
 name = "california-housing-oip"
-version = "1.0.0"
+version = "2.0.0"
 description = "California Housing price model served over the Open Inference Protocol (REST, V2)"
 requires-python = ">=3.12,<3.13"
-# Only packages from the homework allowlist. numpy is imported by the app but comes in with onnx.
+# asyncpg is for the feature store of homework 2, the rest is the homework 1 allowlist. numpy is imported by the app but comes in with onnx.
 dependencies = [
+    "asyncpg>=0.32,<0.33",
     "fastapi>=0.168,<0.169",
     "onnx>=1.23,<1.24",
     "uvicorn>=0.56,<0.57",

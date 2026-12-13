@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: model-download
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: model-download
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: download
+          image: ghcr.io/aarta1/mlops_hw1:2.0.0
+          command: [python, -m, app.download]
+          env:
+            # Pinned to a commit and checked by hash, so the volume always gets the same file.
+            - name: MODEL_URL
+              value: https://raw.githubusercontent.com/AArtA1/mlops_hw1/e359058a618e1b6e95ee380ff263e12bcfa2799b/model/california_housing.onnx
+            - name: MODEL_SHA256
+              value: ef2ca991e82fb58e56d05a50c73fbffd428563313480028842dc2f4fa179dee7
+            - name: MODEL_PATH
+              valueFrom:
+                configMapKeyRef:
+                  name: inference-config
+                  key: MODEL_PATH
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: model
+              mountPath: /models
+      volumes:
+        - name: model
+          persistentVolumeClaim:
+            claimName: inference-data

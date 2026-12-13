@@ -1,12 +1,14 @@
 """Fail if a CycloneDX SBOM lists a Python package outside the homework allowlist.
 
+asyncpg is the one addition of homework 2, needed for the feature store.
+
 Usage: python scripts/check_sbom.py sbom.json
 """
 
 import json
 import sys
 
-ALLOWED = {"fastapi", "uvicorn", "grpcio", "onnx", "safetensors"}
+ALLOWED = {"fastapi", "uvicorn", "grpcio", "onnx", "safetensors", "asyncpg"}
 # Pulled in by fastapi, uvicorn and onnx. A new name here means a dependency update added a package.
 TRANSITIVE = {
     "annotated-doc",

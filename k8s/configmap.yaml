@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inference-config
+data:
+  # After a change: kubectl rollout restart deployment/inference
+  MODEL_NAME: california-housing
+  MODEL_PATH: /models/california_housing.onnx
+  DB_HOST: inference-postgres
+  DB_PORT: "5432"
+  DB_NAME: features

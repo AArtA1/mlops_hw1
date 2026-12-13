@@ -1,0 +1,1 @@
+{"id": "example-2", "inputs": [{"name": "district_id", "shape": [1, 1], "datatype": "INT64", "data": [1]}]}
