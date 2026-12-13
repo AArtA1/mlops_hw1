@@ -34,11 +34,11 @@ curl -s localhost:8080/v2/models/california-housing/infer \
 | GET | `/v2/models` | список моделей (расширение, как в KServe) |
 | GET | `/openapi.json`, `/docs` | схема OpenAPI |
 
-**Вход** `input`: FP32, форма `[-1, 8]`, от 1 до 10 000 строк. `data` можно передать плоским списком или списком строк. Порядок признаков: `MedInc`, `HouseAge`, `AveRooms`, `AveBedrms`, `Population`, `AveOccup`, `Latitude`, `Longitude`.
+**Вход** `input`: FP32, форма `[-1, 8]`, от 1 до 10 000 строк. `data` можно передать плоским списком или списком строк. Тело всегда читается как JSON, заголовок `Content-Type` не обязателен. Порядок признаков: `MedInc`, `HouseAge`, `AveRooms`, `AveBedrms`, `Population`, `AveOccup`, `Latitude`, `Longitude`.
 
 **Выход** `med_house_val`: FP32, форма `[-1, 1]`.
 
-**Ошибки** всегда имеют вид `{"error": "..."}`:
+**Ошибки** имеют вид `{"error": "..."}`. Исключение: если нарушен сам формат HTTP, веб-сервер отвечает 400 обычным текстом.
 
 | Код | Причина |
 |---|---|
@@ -49,7 +49,7 @@ curl -s localhost:8080/v2/models/california-housing/infer \
 
 ## Модель
 
-Источник: [shalev396/california-housing](https://huggingface.co/shalev396/california-housing) (MIT), нейросеть MLP из `model.safetensors`. RMSE на тестовой выборке 0,5186, R² 0,795, как в карточке модели.
+Источник: [shalev396/california-housing](https://huggingface.co/shalev396/california-housing) (MIT), нейросеть MLP из `model.safetensors`. RMSE на тестовой выборке 0,5186, R² 0,795, как в карточке модели. В том же репозитории есть более точный XGBoost (R² 0,852), но библиотеки `xgboost` нет среди разрешённых зависимостей.
 
 [scripts/build_onnx.py](scripts/build_onnx.py) скачивает веса фиксированной ревизии, сверяет SHA256 и собирает один граф ONNX: обрезка входа, производные признаки, стандартизация, MLP. Граф выполняет `onnx.reference.ReferenceEvaluator`, поэтому `onnxruntime` не нужен.
 

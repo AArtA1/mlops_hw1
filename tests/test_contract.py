@@ -73,6 +73,24 @@ def test_fp32_extremes(client, value):
     assert response.status_code == 200, response.text
 
 
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        None,
+        "",
+        "text/plain",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data",
+        "application/json; charset=utf-8",
+    ],
+)
+def test_content_type_does_not_matter(client, content_type):
+    headers = {} if content_type is None else {"Content-Type": content_type}
+    response = client.post(INFER, content=json.dumps(body()), headers=headers)
+    assert response.status_code == 200, response.text
+    assert_error(client.post(INFER, content="a=1", headers=headers), 400)
+
+
 def test_largest_batch(client):
     response = client.post(INFER, json=body(10_000))
     assert response.status_code == 200

@@ -5,7 +5,8 @@ from typing import Annotated, Any, Literal
 import numpy as np
 from fastapi import Depends, FastAPI, HTTPException, Path
 
-from app.errors import DeclaredBodyLimit, register_error_handlers
+from app.errors import register_error_handlers
+from app.middleware import DeclaredBodyLimit, JsonByDefault
 from app.model import MODEL_NAME, MODEL_VERSION, Model
 from app.schemas import (
     N_FEATURES,
@@ -27,6 +28,7 @@ MAX_BODY_BYTES = 8 * 1024 * 1024
 model = Model()  # loaded on import, so a worker that answers is a ready one
 
 app = FastAPI(title=SERVER_NAME, version=SERVER_VERSION, description=__doc__)
+app.add_middleware(JsonByDefault)
 app.add_middleware(DeclaredBodyLimit, max_bytes=MAX_BODY_BYTES)
 register_error_handlers(app)
 

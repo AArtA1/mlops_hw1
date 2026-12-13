@@ -6,7 +6,6 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
-from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -39,26 +38,3 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, on_http_error)
     app.add_exception_handler(RequestValidationError, on_validation_error)
     app.add_exception_handler(Exception, on_unexpected_error)
-
-
-class DeclaredBodyLimit:
-    """Reject an oversized Content-Length with a protocol error object.
-
-    FastAPI's own max_body_size answers such requests in plain text. It still guards the bodies that come
-    without a Content-Length, and reports those through the handlers above.
-    """
-
-    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
-        self.app = app
-        self.max_bytes = max_bytes
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
-            declared = dict(scope["headers"]).get(b"content-length", b"0")
-            if declared.isdigit() and int(declared) > self.max_bytes:
-                response = error_response(
-                    413, f"request body is larger than {self.max_bytes} bytes", {"Connection": "close"}
-                )
-                await response(scope, receive, send)
-                return
-        await self.app(scope, receive, send)
