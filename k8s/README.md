@@ -40,7 +40,7 @@ uv run scripts/check_k8s.py
 | `job.yaml` | `model-download`: скачивает модель на том, сверяет SHA256 |
 | `deployment.yaml` | `inference`: две реплики, том только для чтения |
 | `service.yaml` | `inference`: ClusterIP, порт 8080 |
-| `hpa.yaml` | `inference`: 2–3 реплики, цель 60 % CPU |
+| `hpa.yaml` | `inference`: 2–3 реплики, цель 30 % CPU |
 | `secret.yaml` | `inference-db`: имя пользователя и пароль базы (`username`, `password`) |
 | `postgres.yaml` | тестовая база с таблицей `district_features` |
 
@@ -79,4 +79,10 @@ kubectl -n hw2 exec deployment/inference-postgres -- sh -c \
 
 После изменения тот же запрос вернёт 3,91 вместо 3,32. Кэша нет, перезапуск не нужен. Если база недоступна, такие запросы получают 503, а запросы с признаками продолжают работать.
 
-Пароль в `secret.yaml` тестовый. Замените его до первого применения: PostgreSQL читает его при создании базы.
+Пароль в `secret.yaml` тестовый. Свои значения задайте в этом файле до первого применения, ключи: `username` и `password`. PostgreSQL создаёт пользователя при первом запуске, поэтому после замены Secret нужно перезапустить оба Deployment. Таблица при этом вернётся к исходным данным:
+
+```bash
+kubectl -n hw2 rollout restart deployment/inference-postgres
+kubectl -n hw2 rollout status deployment/inference-postgres
+kubectl -n hw2 rollout restart deployment/inference
+```

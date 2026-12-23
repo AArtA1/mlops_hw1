@@ -15,7 +15,9 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 60  # of the 250m request
+          # Of the 250m request. Idle pods use 1-3 %. Low enough for one client to trigger scaling even when
+          # all its requests reach a single pod, as they do through port-forward.
+          averageUtilization: 30
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 60  # the default is 300
