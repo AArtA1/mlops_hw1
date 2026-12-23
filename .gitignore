@@ -7,3 +7,7 @@ __pycache__/
 schemathesis-report/
 .DS_Store
 sbom.json
+
+# Course checker: the binary and its reports
+hw2-linux-*
+hw2-*.json
